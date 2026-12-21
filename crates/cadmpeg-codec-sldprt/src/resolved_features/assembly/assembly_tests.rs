@@ -88,6 +88,8 @@ fn walk_of(parameters: Vec<ParameterRecord>, marks: Vec<MarkOwner>) -> Walk {
         cabinet_tails: Vec::new(),
         block_flags: Vec::new(),
         scale_tails: Vec::new(),
+        folds: Vec::new(),
+        bend_lists: Vec::new(),
         macro_meshes: Vec::new(),
         layout_assumptions: Vec::new(),
         chamfer_identity_tails: Vec::new(),

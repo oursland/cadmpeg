@@ -558,6 +558,11 @@ fn type_scalars_from_archive(
         .texts
         .insert(lane.id.clone(), std::mem::take(&mut walk.texts));
     exact.insert_hole_scopes(&lane.id, std::mem::take(&mut walk.hole_scopes));
+    exact.insert_folds(
+        &lane.id,
+        std::mem::take(&mut walk.folds),
+        std::mem::take(&mut walk.bend_lists),
+    );
     exact.insert_face_details(
         &lane.id,
         std::mem::take(&mut walk.face_refs),

@@ -554,32 +554,55 @@ fn a_body_restatement_applies_the_template_rule_and_reports_unread_settings() {
     crate::design_v11::tests::assert_no_design_findings(ir);
 }
 
+/// The operation of the feature named `Step` of a part whose step record has
+/// the class `class` and the Keywords type `kind`, and whether the decode
+/// charges `design.sheet-fold-unread`.
+fn step(class: &str, kind: &str) -> (FeatureOperation, bool) {
+    let keywords = format!(
+        r#"<Keywords><Feature Name="Rule" Type="Sheet-Metal" id="31"><Dimension Name="Thickness">1.3mm</Dimension></Feature><Feature Name="Step" Type="{kind}" id="32"/></Keywords>"#
+    );
+    let decoded = super::decode(sldprt_with_keyword_classes(
+        keywords.as_bytes(),
+        &[("moTemplateSheetMetal_c", "Rule", 31), (class, "Step", 32)],
+    ));
+    let step = decoded
+        .ir()
+        .design
+        .features
+        .iter()
+        .find(|feature| feature.name.as_deref() == Some("Step"))
+        .unwrap_or_else(|| panic!("{class} is a design feature"));
+    let charged = decoded
+        .report()
+        .losses
+        .iter()
+        .any(|loss| loss.code == crate::loss::SldprtLossCode::DesignSheetFoldUnread.kind());
+    (step.definition.operation.clone(), charged)
+}
+
 #[test]
-fn bends_unfolds_and_folds_stay_native() {
+fn an_owned_bend_record_and_a_sketched_bend_stay_native() {
     for (class, kind) in [
-        ("moOneBend_c", "SketchBend"),
-        ("moSM3dBend_c", "SketchBend"),
+        ("moOneBend_c", "EdgeBend"),
         ("moSketchBend_c", "SketchBend"),
-        ("moUnFold_c", "UnFold"),
-        ("moFold_c", "Fold"),
+        ("moSM3dBend_c", "SM3dBend"),
     ] {
-        let keywords = format!(
-            r#"<Keywords><Feature Name="Rule" Type="Sheet-Metal" id="31"><Dimension Name="Thickness">1.3mm</Dimension></Feature><Feature Name="Step" Type="{kind}" id="32"/></Keywords>"#
-        );
-        let decoded = super::decode(sldprt_with_keyword_classes(
-            keywords.as_bytes(),
-            &[("moTemplateSheetMetal_c", "Rule", 31), (class, "Step", 32)],
-        ));
-        let step = decoded
-            .ir()
-            .design
-            .features
-            .iter()
-            .find(|feature| feature.name.as_deref() == Some("Step"))
-            .unwrap_or_else(|| panic!("{class} is a design feature"));
+        let (operation, _) = step(class, kind);
         assert!(
-            matches!(step.definition.operation, FeatureOperation::Native { .. }),
+            matches!(operation, FeatureOperation::Native { .. }),
             "{class}"
         );
+    }
+}
+
+#[test]
+fn an_unfold_or_a_fold_that_no_lane_reads_stays_native() {
+    for (class, kind) in [("moUnFold_c", "UnFold"), ("moFold_c", "Fold")] {
+        let (operation, charged) = step(class, kind);
+        assert!(
+            matches!(operation, FeatureOperation::Native { .. }),
+            "{class}"
+        );
+        assert!(charged, "{class}");
     }
 }

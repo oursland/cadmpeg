@@ -21,6 +21,7 @@ mod convert;
 mod driven;
 mod edge_flange;
 mod equations;
+mod fold;
 mod imported;
 mod names;
 mod native_values;
@@ -393,6 +394,8 @@ pub(crate) fn project(
     let base_flanges = crate::resolved_features::base_flanges::read(histories, lanes);
     let edge_flanges = crate::resolved_features::edge_flanges::read(histories, lanes);
     let conversions = crate::resolved_features::conversions::read(ctx, histories, lanes)?;
+    let folds =
+        crate::resolved_features::folds::read(ctx, histories, lanes, witnessed.exact_profiles)?;
     if !listed
         && !global_parameters
         && read.sketches.is_empty()
@@ -560,6 +563,7 @@ pub(crate) fn project(
             edge_flanges: &edge_flanges,
             rules: &sheet_metal_rules,
             conversions: &conversions,
+            folds: &folds,
             overridden: &overridden,
             restated: &restated,
         },

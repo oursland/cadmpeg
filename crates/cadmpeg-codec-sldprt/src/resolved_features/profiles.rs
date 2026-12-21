@@ -124,6 +124,14 @@ impl NodePositions {
 /// Bit 15 of a class tag, set over the class's map index.
 const CLASS_TAG_BIT: u16 = 0x8000;
 
+/// The unfolds and folds of one lane, with the bend identities that each
+/// sheet-metal component of the lane lists.
+#[derive(Debug, Clone, Default)]
+struct Folds {
+    folds: Vec<crate::carchive::reader::WalkedFold>,
+    bend_lists: Vec<Vec<u16>>,
+}
+
 /// The profile bodies and proved feature inputs of each lane (§2.3).
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ExactProfiles {
@@ -138,6 +146,7 @@ pub(crate) struct ExactProfiles {
     /// end of its stream has no entry.
     stops: HashMap<String, crate::carchive::WalkStop>,
     hole_scopes: HashMap<String, Vec<(u32, Vec<u32>)>>,
+    folds: HashMap<String, Folds>,
     pub(crate) inputs: HashMap<String, Vec<(String, String)>>,
     /// The suppression flag fields the walk of each lane read.
     pub(crate) flag_fields: HashMap<String, super::suppression::WalkedFields>,
@@ -198,6 +207,37 @@ impl ExactProfiles {
             .filter(|(oid, _)| *oid == object);
         let (_, ids) = matches.next()?;
         matches.next().is_none().then_some(ids.as_slice())
+    }
+
+    /// Keep the unfolds and folds, and the bend lists of the sheet-metal
+    /// components, that the walk of the lane `lane` read.
+    pub(crate) fn insert_folds(
+        &mut self,
+        lane: &str,
+        folds: Vec<crate::carchive::reader::WalkedFold>,
+        bend_lists: Vec<Vec<u16>>,
+    ) {
+        if folds.is_empty() {
+            return;
+        }
+        self.folds
+            .insert(lane.to_owned(), Folds { folds, bend_lists });
+    }
+
+    /// The unfold or fold `object` in the lane `lane`, where the walk read it
+    /// once, with the bend lists of the lane's sheet-metal components.
+    pub(crate) fn fold(
+        &self,
+        lane: &str,
+        object: u32,
+    ) -> Option<(&crate::carchive::reader::WalkedFold, &[Vec<u16>])> {
+        let folds = self.folds.get(lane)?;
+        let mut matches = folds.folds.iter().filter(|fold| fold.object == object);
+        let fold = matches.next()?;
+        matches
+            .next()
+            .is_none()
+            .then_some((fold, folds.bend_lists.as_slice()))
     }
 
     /// The `sgSketch` plane pointers the walk of the lane `lane` read.

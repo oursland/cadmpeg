@@ -5447,6 +5447,22 @@ pub(crate) mod fold_head {
     pub(crate) const LEN: usize = 58;
 }
 
+/// Byte offsets for the `sheet_component_bend_head` record.
+///
+/// Spec §Extrusion feature objects. Record length 10 B.
+///
+/// ```text
+/// The bytes after the feature identifier and time stamp of a sheet-metal component (`moCompSheetmetalFeat_c`) of a feature that makes bends, before its bend identities.
+/// ```
+pub(crate) mod sheet_component_bend_head {
+    /// Record length in bytes. Spec §Extrusion feature objects.
+    pub(crate) const LEN: usize = 10;
+    /// Offset of `zeros` (`bytes[8]`). Spec §Extrusion feature objects.
+    pub(crate) const ZEROS: usize = 0;
+    /// Offset of `count` (`u16`, little-endian). Spec §Extrusion feature objects.
+    pub(crate) const COUNT: usize = 8;
+}
+
 /// Byte offsets for the `ui_bend_trailer` record.
 ///
 /// Spec §Extrusion feature objects. Record length 130 B.

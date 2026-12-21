@@ -5677,6 +5677,20 @@ Unstated regions:
 
 - `14..58` (44 B): Three little-endian u32 with zero bytes between them; the specification does not give their offsets, and the rule reads no field of them.
 
+## `sheet_component_bend_head`
+
+Spec §Extrusion feature objects · layout: byte offsets · size: 10 B
+
+The bytes after the feature identifier and time stamp of a sheet-metal component (`moCompSheetmetalFeat_c`) of a feature that makes bends, before its bend identities.
+
+Parsed by:
+- `crates/cadmpeg-codec-sldprt/src/carchive/rules/feature.rs`
+
+| Offset | Size | Field | Type | Endian | Src | Meaning |
+| -----: | ---: | ----- | ---- | ------ | --- | ------- |
+| 0 | 8 | `zeros` | `bytes[8]` | little | spec | eight zero bytes, a little-endian u16 count · value `[0, 0, 0, 0, 0, 0, 0, 0]` |
+| 8 | 2 | `count` | `u16` | little | spec | a little-endian u16 count and that many little-endian u16 bend identities |
+
 ## `ui_bend_trailer`
 
 Spec §Extrusion feature objects · layout: byte offsets · size: 130 B

@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use cadmpeg_core::decode::{DecodeArena, DecodeContext, DecodePolicy};
 
+use crate::carchive::reader::{UnfoldTail, WalkedFold};
 use crate::test_support::carchive::{put_f64s, put_u32, read_object, reader_over};
 
 #[test]
@@ -86,7 +87,7 @@ fn fold_own_bytes(flag: u32) -> Vec<u8> {
 fn a_fold_ends_with_u16_zero_after_its_feature_component() {
     let mut bytes = fold_own_bytes(1);
     bytes.extend_from_slice(&[0, 0]);
-    let (result, end) = read_object(&bytes, None, |r| super::fold_own(r, false));
+    let (result, end) = read_object(&bytes, None, |r| super::fold_own(r, false, None));
     let out = result.expect("the fold reads");
     assert_eq!(out.get("identities").as_list().map(<[_]>::len), Some(2));
     assert_eq!(end, bytes.len());
@@ -100,17 +101,82 @@ fn an_unfold_ends_with_a_transform_an_edge_and_an_f64() {
     put_f64s(&mut bytes, &transform);
     bytes.extend_from_slice(&[8, 0]);
     put_f64s(&mut bytes, &[0.18]);
-    let (result, end) = read_object(&bytes, None, |r| super::fold_own(r, true));
+    let (result, end) = read_object(&bytes, None, |r| super::fold_own(r, true, None));
     let out = result.expect("the unfold reads");
     assert_eq!(out.get("transform").as_list().map(<[_]>::len), Some(16));
     assert_eq!(end, bytes.len());
 }
 
 #[test]
+fn a_fold_keeps_its_bend_identities_flag_and_no_face_for_a_face_reference() {
+    let mut bytes = fold_own_bytes(1);
+    bytes.extend_from_slice(&[0, 0]);
+    let mut folds = Vec::new();
+    let (result, _) = read_object(&bytes, None, |r| {
+        let out = super::fold_own(r, false, Some(9));
+        folds = r.folds.clone();
+        out
+    });
+    result.expect("the fold reads");
+    assert_eq!(
+        folds,
+        [WalkedFold {
+            object: 9,
+            bends: vec![0x895, 0x49f],
+            face: None,
+            flag: 1,
+            unfold: None,
+        }]
+    );
+}
+
+#[test]
+fn an_unfold_keeps_its_transform_and_value() {
+    let mut bytes = fold_own_bytes(0);
+    let mut transform = [0.0; 16];
+    transform[0] = 1.0;
+    put_f64s(&mut bytes, &transform);
+    bytes.extend_from_slice(&[8, 0]);
+    put_f64s(&mut bytes, &[0.18]);
+    let mut folds = Vec::new();
+    let (result, _) = read_object(&bytes, None, |r| {
+        let out = super::fold_own(r, true, Some(9));
+        folds = r.folds.clone();
+        out
+    });
+    result.expect("the unfold reads");
+    let [fold] = folds.as_slice() else {
+        panic!("one unfold is kept");
+    };
+    assert_eq!(fold.flag, 0);
+    assert_eq!(
+        fold.unfold,
+        Some(UnfoldTail {
+            transform: transform.to_vec(),
+            value: 0.18,
+        })
+    );
+}
+
+#[test]
+fn a_fold_read_without_its_object_keeps_nothing() {
+    let mut bytes = fold_own_bytes(1);
+    bytes.extend_from_slice(&[0, 0]);
+    let mut kept = 1;
+    let (result, _) = read_object(&bytes, None, |r| {
+        let out = super::fold_own(r, false, None);
+        kept = r.folds.len();
+        out
+    });
+    result.expect("the fold reads");
+    assert_eq!(kept, 0);
+}
+
+#[test]
 fn a_fold_flag_above_one_is_refused() {
     let mut bytes = fold_own_bytes(2);
     bytes.extend_from_slice(&[0, 0]);
-    let (result, _) = read_object(&bytes, None, |r| super::fold_own(r, false));
+    let (result, _) = read_object(&bytes, None, |r| super::fold_own(r, false, None));
     assert!(result.is_err());
 }
 

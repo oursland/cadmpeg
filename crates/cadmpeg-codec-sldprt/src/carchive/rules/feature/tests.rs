@@ -1872,6 +1872,7 @@ mod plane_geometry;
 mod radius_dimension;
 mod reference_dimension;
 mod revolve_axis;
+mod sheet_component;
 mod sheet_metal;
 mod shell;
 mod spatial_dimension_handle;

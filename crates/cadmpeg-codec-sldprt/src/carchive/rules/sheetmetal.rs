@@ -1,9 +1,9 @@
 //! The sheet-metal rules: flat patterns and their per-body data, fold transform data, bends and
 //! their bend line records, and the edges of a multiple-edge flange.
 
-use super::super::reader::{bad, Reader, Res, V};
+use super::super::reader::{bad, Reader, Res, UnfoldTail, WalkedFold, V};
 use super::feature::{
-    f64s, feature, framed_tail_from, isblob, isclass, list, next_object_within, objat, ptrs, u32s,
+    feature, framed_tail_from, isblob, isclass, list, next_object_within, objat, ptrs, u32s,
     BLOB_MARK, FRAME_REACH, PMARK,
 };
 use crate::layout::fold_head;
@@ -324,23 +324,26 @@ const UNFOLD_TRANSFORM_VALUES: usize = 16;
 /// writes a transform (sixteen f64), an edge and an f64; a fold writes u16 `0`.
 pub(crate) fn fold(r: &mut Reader<'_>) -> Res<V> {
     let unfold = r.last_class().is_some_and(|c| &*c == "moUnFold_c");
-    feature(r, "moFold_c")?;
+    let object = feature(r, "moFold_c")?
+        .get("oid")
+        .as_int()
+        .and_then(|oid| u32::try_from(oid).ok());
     if unmarked_fold_at(r)? {
         // Sixty-four bytes in place of the mark record.
         r.skip(fold_head::LEN + FOLD_UNMARKED_RECORD);
-        return fold_after_mark(r, unfold);
+        return fold_after_mark(r, unfold, object);
     }
     if let Some(visual) = fold_visual_at(r)? {
         // Zero bytes, u32 `1`, a u32 and visual properties in place of the mark record.
         r.p = visual;
         r.ptr(Some(&["moVisualProperties_c"]))?;
-        return fold_after_mark(r, unfold);
+        return fold_after_mark(r, unfold, object);
     }
     if !isclass(r, r.p + fold_head::LEN, PMARK)? {
         return Err(bad("fold: no mark record after the head"));
     }
     r.skip(fold_head::LEN);
-    fold_own(r, unfold)
+    fold_own(r, unfold, object)
 }
 
 /// The most zero bytes before the u32 `1` of a fold's visual properties.
@@ -384,19 +387,23 @@ fn unmarked_fold_at(r: &Reader<'_>) -> Res<bool> {
 }
 
 /// A fold's own bytes from its mark record on.
-pub(crate) fn fold_own(r: &mut Reader<'_>, unfold: bool) -> Res<V> {
+pub(crate) fn fold_own(r: &mut Reader<'_>, unfold: bool, object: Option<u32>) -> Res<V> {
     r.ptr(Some(PMARK))?;
-    fold_after_mark(r, unfold)
+    fold_after_mark(r, unfold, object)
 }
 
-/// A fold's own bytes after its mark record.
-fn fold_after_mark(r: &mut Reader<'_>, unfold: bool) -> Res<V> {
+/// A fold's own bytes after its mark record. Where `object` names the fold's
+/// named object, the reader keeps what the fold states ([`WalkedFold`]).
+fn fold_after_mark(r: &mut Reader<'_>, unfold: bool, object: Option<u32>) -> Res<V> {
     let count = r.u16()?;
-    let mut identities = Vec::new();
+    let mut bends = Vec::new();
     for _ in 0..count {
-        identities.push(V::from(r.u16()?));
+        bends.push(r.u16()?);
     }
+    let identities = bends.iter().copied().map(V::from).collect();
+    let face_at = r.p;
     let face = r.ptr(Some(&["moCompFace_c"]))?;
+    let face_span = matches!(face, super::super::reader::Ptr::Obj { .. }).then_some((face_at, r.p));
     r.expect_zeros(2, "fold u16 0")?;
     let flag = r.u32()?;
     if flag > 1 {
@@ -409,8 +416,15 @@ fn fold_after_mark(r: &mut Reader<'_>, unfold: bool) -> Res<V> {
         ("flag", V::from(flag)),
         ("component", V::from(component)),
     ]);
+    let mut tail = None;
     if unfold {
-        out.set("transform", list(f64s(r, UNFOLD_TRANSFORM_VALUES)?));
+        let transform = (0..UNFOLD_TRANSFORM_VALUES)
+            .map(|_| r.f64())
+            .collect::<Res<Vec<_>>>()?;
+        out.set(
+            "transform",
+            list(transform.iter().copied().map(V::from).collect()),
+        );
         out.set("edge", V::from(r.ptr(Some(&["moCompEdge_c"]))?));
         if let Some(z) = unfold_value_lead(r) {
             // Zero bytes after the edge before the unfold's value.
@@ -421,9 +435,20 @@ fn fold_after_mark(r: &mut Reader<'_>, unfold: bool) -> Res<V> {
             ));
             r.skip(z);
         }
-        out.set("value", V::from(r.f64()?));
+        let value = r.f64()?;
+        out.set("value", V::from(value));
+        tail = Some(UnfoldTail { transform, value });
     } else {
         r.expect_zeros(2, "fold end u16 0")?;
+    }
+    if let Some(object) = object {
+        r.folds.push(WalkedFold {
+            object,
+            bends,
+            face: face_span,
+            flag,
+            unfold: tail,
+        });
     }
     Ok(out)
 }

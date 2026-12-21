@@ -2974,15 +2974,55 @@ pub(crate) fn unitcomponent(r: &mut Reader<'_>) -> Res<V> {
     Ok(V::from(flags))
 }
 
-/// `moCompFeature_c`, `moCompSheetmetalFeat_c`.
+/// `moCompFeature_c`, `moCompSheetmetalFeat_c`. A sheet-metal component that
+/// eight zero bytes and a nonzero u16 count follow lists that many bend
+/// identities ([`sheet_component_bends`]); the reader keeps them and leaves the
+/// bytes to the rule of the object that holds the component.
 pub(crate) fn compfeature(r: &mut Reader<'_>) -> Res<V> {
+    let sheet = r
+        .open
+        .last()
+        .is_some_and(|(class, _)| &**class == SHEET_COMPONENT_CLASS);
     let c = r.ptr(Some(UCS))?;
     if c.is_null() {
         return Err(bad("component null"));
     }
     let fid = r.u32()?;
     let ts = r.u32()?;
+    if sheet {
+        if let Some(bends) = sheet_component_bends(r, r.p) {
+            r.bend_lists.push(bends);
+        }
+    }
     Ok(V::map([("fid", V::from(fid)), ("ts", V::from(ts))]))
+}
+
+const SHEET_COMPONENT_CLASS: &str = "moCompSheetmetalFeat_c";
+
+/// The most bend identities one sheet-metal component lists.
+const SHEET_COMPONENT_BENDS: u16 = 64;
+
+/// The bend identities that the bytes at `at` list after a sheet-metal
+/// component: eight zero bytes, a little-endian u16 count and that many
+/// nonzero little-endian u16 identities. `None` where the count is 0 or the
+/// bytes do not hold that form.
+pub(crate) fn sheet_component_bends(r: &Reader<'_>, at: usize) -> Option<Vec<u16>> {
+    use crate::layout::sheet_component_bend_head as head;
+    if !r.zeros(at + head::ZEROS, head::COUNT - head::ZEROS) {
+        return None;
+    }
+    let count = r.pu16(at + head::COUNT).ok()?;
+    if count == 0 || count > SHEET_COMPONENT_BENDS {
+        return None;
+    }
+    let bends = (0..usize::from(count))
+        .map(|index| {
+            r.pu16(at + head::LEN + 2 * index)
+                .ok()
+                .filter(|&id| id != 0)
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(bends)
 }
 
 /// `moCompFace_c`.

@@ -31,6 +31,7 @@ use super::names::native;
 use super::sketch::pick;
 use super::swept::Context;
 use crate::loss::{SldprtLossCode, NAMED_INSTANCES_PER_NOTE};
+use crate::records::FeatureInputComponentPathEntry;
 use crate::resolved_features::conversions::{BendRadius, Conversion, Stated};
 
 /// The millimetres in a metre.
@@ -109,7 +110,7 @@ fn build(
     {
         return Err("a bend states its own radius");
     }
-    let fixed = fixed(feature, stated, context).ok_or("the fixed face has no pick")?;
+    let fixed = face_pick(feature, &stated.fixed, context).ok_or("the fixed face has no pick")?;
     let body = SetSelection {
         at: Anchor::Input,
         picks: Picks::Rule {
@@ -172,10 +173,14 @@ fn build(
     ))
 }
 
-/// The pick of the fixed face: by its name, else by its path in the result
-/// that holds it.
-fn fixed(feature: &FeatureId, stated: &Stated, context: &Context<'_>) -> Option<Picked> {
-    let stored = context.read.paths(std::slice::from_ref(&stated.fixed));
+/// The pick of the face whose component path is `path`, in the input state of
+/// `feature`: by its name, else by its path in the result that holds it.
+pub(super) fn face_pick(
+    feature: &FeatureId,
+    path: &[FeatureInputComponentPathEntry],
+    context: &Context<'_>,
+) -> Option<Picked> {
+    let stored = context.read.paths(&[path.to_vec()]);
     let [face] = stored.as_slice() else {
         return None;
     };

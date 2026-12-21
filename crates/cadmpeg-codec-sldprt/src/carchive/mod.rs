@@ -86,6 +86,10 @@ pub(crate) struct Walk {
     pub(crate) block_flags: Vec<(u32, usize)>,
     /// The scale factors of the `moScale_c` objects read.
     pub(crate) scale_tails: Vec<reader::ScaleTail>,
+    /// The unfolds and folds read, in stream order.
+    pub(crate) folds: Vec<reader::WalkedFold>,
+    /// The bend identities that each sheet-metal component read lists.
+    pub(crate) bend_lists: Vec<Vec<u16>>,
     /// `(vertex_count, face_count)` of walked `moMacroFeature_c` mesh parts.
     pub(crate) macro_meshes: Vec<(u32, u32)>,
     pub(crate) layout_assumptions: Vec<String>,
@@ -429,6 +433,8 @@ fn read<'b>(
         cabinet_tails: r.cabinet_tails,
         block_flags: r.block_flags,
         scale_tails: r.scale_tails,
+        folds: r.folds,
+        bend_lists: r.bend_lists,
         macro_meshes: r.macro_meshes,
         layout_assumptions: r.layout_assumptions,
         chamfer_identity_tails: r.chamfer_identity_tails,

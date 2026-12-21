@@ -19385,6 +19385,31 @@ size = 44
 note = "Three little-endian u32 with zero bytes between them; the specification does not give their offsets, and the rule reads no field of them."
 
 [[record]]
+name = "sheet_component_bend_head"
+parsed_by = "crates/cadmpeg-codec-sldprt/src/carchive/rules/feature.rs"
+kind = "byte"
+section = "Extrusion feature objects"
+anchor = "eight zero bytes, a little-endian u16 count and that many little-endian u16 bend identities"
+size = 10
+endianness = "little"
+note = "The bytes after the feature identifier and time stamp of a sheet-metal component (`moCompSheetmetalFeat_c`) of a feature that makes bends, before its bend identities."
+
+[[record.field]]
+name = "zeros"
+offset = 0
+type = "bytes[8]"
+source = "spec"
+anchor = "eight zero bytes, a little-endian u16 count"
+value = [0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0]
+
+[[record.field]]
+name = "count"
+offset = 8
+type = "u16"
+source = "spec"
+anchor = "a little-endian u16 count and that many little-endian u16 bend identities"
+
+[[record]]
 name = "ui_bend_trailer"
 parsed_by = "crates/cadmpeg-codec-sldprt/src/carchive/rules/feature.rs"
 kind = "byte"

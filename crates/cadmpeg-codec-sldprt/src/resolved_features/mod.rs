@@ -89,6 +89,8 @@ pub(crate) mod dimensions;
 
 pub(crate) mod extrusion_start;
 
+pub(crate) mod folds;
+
 pub(crate) mod direct_edits;
 pub(crate) mod wrap;
 

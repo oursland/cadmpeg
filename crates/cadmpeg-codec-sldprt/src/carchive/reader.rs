@@ -135,6 +135,32 @@ pub(crate) enum V {
     Ptr(Box<Ptr>),
 }
 
+/// A sheet-metal unfold (`moUnFold_c`) or fold (`moFold_c`) the walk read.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct WalkedFold {
+    /// The object identifier of its named object.
+    pub(crate) object: u32,
+    /// The bend identities it lists, in stream order.
+    pub(crate) bends: Vec<u16>,
+    /// Where its fixed face (`moCompFace_c`) object starts and ends, when the
+    /// fold writes that object and not a reference to an earlier one.
+    pub(crate) face: Option<(usize, usize)>,
+    /// The u32 flag after the fixed face.
+    pub(crate) flag: u32,
+    /// The sixteen f64 and the f64 that an unfold writes after its feature
+    /// component; `None` for a fold.
+    pub(crate) unfold: Option<UnfoldTail>,
+}
+
+/// The values an unfold writes after its feature component.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct UnfoldTail {
+    /// The sixteen f64 before its edge.
+    pub(crate) transform: Vec<f64>,
+    /// The f64 after its edge.
+    pub(crate) value: f64,
+}
+
 /// The scale of a `moScale_c` object the walk read.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ScaleTail {
@@ -616,6 +642,11 @@ pub(crate) struct Reader<'b> {
     /// object, in stream order.
     pub(crate) block_flags: Vec<(u32, usize)>,
     pub(crate) scale_tails: Vec<ScaleTail>,
+    /// The unfolds and folds read, in stream order.
+    pub(crate) folds: Vec<WalkedFold>,
+    /// The bend identities that each sheet-metal component
+    /// (`moCompSheetmetalFeat_c`) read lists, in stream order.
+    pub(crate) bend_lists: Vec<Vec<u16>>,
     /// `(vertex_count, face_count)` of walked `moMacroFeature_c` mesh parts.
     pub(crate) macro_meshes: Vec<(u32, u32)>,
     /// The `moDimText_c` objects read, in stream order.
@@ -778,6 +809,8 @@ pub(crate) struct Snapshot {
     cabinet_tails: usize,
     block_flags: usize,
     scale_tails: usize,
+    folds: usize,
+    bend_lists: usize,
     macro_meshes: usize,
     texts: usize,
     char_formats: usize,
@@ -837,6 +870,8 @@ impl<'b> Reader<'b> {
             cabinet_tails: Vec::new(),
             block_flags: Vec::new(),
             scale_tails: Vec::new(),
+            folds: Vec::new(),
+            bend_lists: Vec::new(),
             macro_meshes: Vec::new(),
             texts: Vec::new(),
             char_formats: Vec::new(),
@@ -944,6 +979,8 @@ impl<'b> Reader<'b> {
             cabinet_tails: self.cabinet_tails.len(),
             block_flags: self.block_flags.len(),
             scale_tails: self.scale_tails.len(),
+            folds: self.folds.len(),
+            bend_lists: self.bend_lists.len(),
             macro_meshes: self.macro_meshes.len(),
             texts: self.texts.len(),
             char_formats: self.char_formats.len(),
@@ -997,6 +1034,8 @@ impl<'b> Reader<'b> {
         self.cabinet_tails.truncate(snapshot.cabinet_tails);
         self.block_flags.truncate(snapshot.block_flags);
         self.scale_tails.truncate(snapshot.scale_tails);
+        self.folds.truncate(snapshot.folds);
+        self.bend_lists.truncate(snapshot.bend_lists);
         self.macro_meshes.truncate(snapshot.macro_meshes);
         self.texts.truncate(snapshot.texts);
         self.char_formats.truncate(snapshot.char_formats);

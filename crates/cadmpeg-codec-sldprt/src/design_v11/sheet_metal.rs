@@ -23,7 +23,7 @@ use cadmpeg_ir::report::loss::LossNote;
 use super::parameters::Entries;
 use super::swept::Context;
 use super::tree::Timeline;
-use super::{base_flange, convert, edge_flange};
+use super::{base_flange, convert, edge_flange, fold};
 use crate::history::flat_sketches::pairs;
 use crate::history::parameters::sheet_thickness_name;
 use crate::loss::SldprtLossCode;
@@ -31,6 +31,7 @@ use crate::records::FeatureHistory;
 use crate::resolved_features::base_flanges::BaseFlange;
 use crate::resolved_features::conversions::Conversion;
 use crate::resolved_features::edge_flanges::EdgeFlange;
+use crate::resolved_features::folds::Fold;
 use crate::resolved_features::sheet_classes::{BODY_CLASS, TEMPLATE_CLASS};
 use crate::resolved_features::template_dimensions::{same_length, TemplateDimensions};
 
@@ -41,6 +42,7 @@ pub(super) struct Inputs<'a> {
     pub(super) edge_flanges: &'a [EdgeFlange],
     pub(super) rules: &'a [SheetMetalRule],
     pub(super) conversions: &'a [Conversion],
+    pub(super) folds: &'a [Fold],
     /// The history records of the templates whose thickness a body's
     /// sheet-metal feature restates as another value ([`overridden_templates`]).
     pub(super) overridden: &'a [String],
@@ -76,6 +78,7 @@ pub(super) fn project(
     let walls = base_flange::project(features, context, inputs);
     edge_flange::name(features, context, inputs.edge_flanges, inputs.base_flanges);
     let converted = convert::project(features, context, inputs.conversions);
+    let folded = fold::project(features, context, inputs.folds);
     let mut out = Typed::default();
     out.notes.extend(project_templates(features, inputs.rules));
     out.notes.extend(project_restatements(
@@ -86,6 +89,7 @@ pub(super) fn project(
     out.bound.extend(walls.bound);
     out.bound.extend(converted.bound.iter().cloned());
     out.notes.extend(convert::notes(&converted));
+    out.notes.extend(fold::notes(&folded));
     out.notes.extend(base_flange::note(&walls.unprojected));
     out.notes
         .extend(base_flange::first_flag_note(&walls.first_flag_unread));
