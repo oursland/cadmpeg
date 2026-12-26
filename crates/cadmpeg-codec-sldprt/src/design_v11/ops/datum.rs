@@ -74,7 +74,7 @@ impl Losses {
             (
                 SldprtLossCode::DesignDatumSupportAssumed,
                 "offset planes take as their support the face that their object names; the \
-                 solid holds no face of that identity to confirm it",
+                 solid holds no face of that identity to confirm it, or a later feature moved it",
                 &self.support_assumed,
             ),
         ]
@@ -325,7 +325,31 @@ fn support(
             _ => None,
         });
     let placed = placed.map(|placed| (placed.origin.get(), placed.normal));
-    support_of(faces, placed, distance)
+    match support_of(faces, placed, distance) {
+        // The solid holds the face where a later feature moved it.
+        Support::Contradicted if moved_later(reader) => Support::Absent,
+        support => support,
+    }
+}
+
+fn moved_later(reader: &Reader<'_>) -> bool {
+    let context = reader.context;
+    let classes = context.features.iter().filter_map(|(record, feature)| {
+        let record = context.read.record_of_id(record)?;
+        Some((record.input_class.as_deref()?, *context.order.get(feature)?))
+    });
+    let place = context.order.get(&reader.feature.id);
+    place.is_some_and(|place| moves_after(classes, place))
+}
+
+/// Whether one of `features`, each with its place in the order, scales or moves whole bodies after
+/// `place`.
+fn moves_after<'a, P: PartialOrd>(
+    mut features: impl Iterator<Item = (&'a str, P)>,
+    place: &P,
+) -> bool {
+    const MOVERS: [&str; 2] = ["moScale_c", "moMoveCopyBody_c"];
+    features.any(|(class, at)| MOVERS.contains(&class) && at > *place)
 }
 
 fn support_of(
@@ -651,7 +675,19 @@ mod tests {
     use cadmpeg_ir::math::Point3;
     use cadmpeg_ir::units::UnitVector3;
 
-    use super::{support_of, Support};
+    use super::{moves_after, support_of, Support};
+
+    #[test]
+    fn a_later_scale_or_body_move_moves_the_faces_of_the_solid() {
+        for (class, at, moves) in [
+            ("moScale_c", 4, true),
+            ("moMoveCopyBody_c", 4, true),
+            ("moScale_c", 2, false),
+            ("moDraft_c", 4, false),
+        ] {
+            assert_eq!(moves_after([(class, at)].into_iter(), &3), moves);
+        }
+    }
 
     #[test]
     fn the_solid_confirms_a_support_only_in_a_parallel_plane_at_the_distance() {
