@@ -309,6 +309,23 @@ impl<'a> Decoded<'a> {
         })
     }
 
+    /// The one value of the scalars that the feature `feature` holds under `name`, without a text
+    /// that shows it.
+    fn stored_dimension(&self, feature: &str, name: &str) -> Option<Typed> {
+        let scalars = self.named.get(&(feature, name))?;
+        let stated = scalars.iter().map(|scalar| scalar.stated?.parameter());
+        let stated = stated.collect::<Option<Vec<_>>>()?;
+        let stated = crate::sole::unanimous_by(stated, |own, other| same_parameter(*own, *other))?;
+        let (kind, value) = typed(stated)?;
+        let from_lane = |scalar: &NamedScalar| matches!(scalar.stated, Some(Statement::Assumed(_)));
+        Some(Typed {
+            kind,
+            value: Some(value),
+            assumed: scalars.iter().all(from_lane),
+            by_scalar: true,
+        })
+    }
+
     fn unclassed(
         &self,
         feature: &str,
@@ -1532,6 +1549,11 @@ fn read(
             unvalued: None,
         };
     }
+    if text.is_empty() && !user {
+        if let Some(reading) = textless(entry, readings) {
+            return reading;
+        }
+    }
     let named = named_parameters(text, entry.owner.as_ref(), names);
     let references = !named.is_empty();
     let shown = DisplayNumber::of(text);
@@ -1774,6 +1796,25 @@ fn read(
             unvalued,
         },
     )
+}
+
+/// The reading of a dimension for which the history shows no text: the value that its feature
+/// stores.
+fn textless(entry: &Entry<'_>, readings: &Readings<'_>) -> Option<Reading> {
+    let decoded = &readings.decoded;
+    let typed = decoded.stored_dimension(&entry.feature.id, entry.name.as_str())?;
+    let expression = stored_literal(&typed.kind, typed.value.as_ref()?, readings.length_unit)?;
+    Some(Reading {
+        kind: typed.kind,
+        expression: Expression::Neutral(Neutral(expression)),
+        value: typed.value,
+        display: None,
+        origin: Origin::Records,
+        assumed: typed.assumed,
+        by_scalar: true,
+        decided: false,
+        unvalued: None,
+    })
 }
 
 /// The reading of a dimension that only the decoder's own readings hold:
